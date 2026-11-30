@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Website Maker Alpha</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo">◆ Website Maker <span>Alpha</span></div>
+    <div class="actions">
+      <button id="btnImage" class="btn">🖼 Image → UI</button>
+      <button id="btnSettings" class="btn ghost" title="Gemini API key">⚙ Settings</button>
+      <button id="btnClear" class="btn ghost">Clear canvas</button>
+      <button id="btnExport" class="btn primary">⬇ Export index.html</button>
+    </div>
+  </header>
+
+  <div class="app">
+    <aside class="sidebar">
+      <nav class="tabs">
+        <button data-tab="templates" class="active">Templates</button>
+        <button data-tab="clipboard">Clipboard <b id="clipCount">0</b></button>
+        <button data-tab="layers">Layers <b id="layerCount">0</b></button>
+      </nav>
+
+      <section class="panel" id="tab-templates">
+        <form id="addForm" class="add">
+          <input id="urlInput" type="text" placeholder="stripe.com" autocomplete="off" required>
+          <button class="btn primary" type="submit">Download</button>
+        </form>
+        <p id="addStatus" class="status"></p>
+        <div id="templateList" class="templates"></div>
+      </section>
+
+      <section class="panel hidden" id="tab-clipboard">
+        <p class="hint">Open a template, click any element to copy it here. Drag a card onto the canvas.</p>
+        <div id="clipList" class="clips"></div>
+      </section>
+
+      <section class="panel hidden" id="tab-layers">
+        <p class="hint">Top = front. Drag to reorder, double-click a name to rename.</p>
+        <ul id="layerList" class="layers"></ul>
+      </section>
+    </aside>
+
+    <main class="work">
+      <div class="stage-wrap" id="stageWrap">
+        <div class="zoombar">
+          <button id="zoomOut" class="btn ghost sm">−</button>
+          <span id="zoomLabel">100%</span>
+          <button id="zoomIn" class="btn ghost sm">+</button>
+          <button id="zoomFit" class="btn ghost sm">Fit</button>
+        </div>
+        <div class="stage" id="stage">
+          <div class="canvas" id="canvas">
+            <div class="empty" id="emptyHint">Drag elements here<br><small>from a template, the clipboard, or an image file</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="viewer hidden" id="viewer">
+        <div class="viewer-bar">
+          <strong id="viewerTitle"></strong>
+          <span class="hint">Hover → click = copy · drag = drop on canvas · ↑/↓ parent/child</span>
+          <button id="viewerClose" class="btn ghost sm">✕</button>
+        </div>
+        <iframe id="viewerFrame" title="Template"></iframe>
+      </div>
+    </main>
+  </div>
+
+  <!-- Image → UI -->
+  <dialog id="imageDlg">
+    <form method="dialog" class="dlg">
+      <h2>Image → UI</h2>
+      <p class="hint">Upload a screenshot, painting or rough sketch. Add it to the canvas as is, or let Gemini turn it into HTML.</p>
+      <label class="drop" id="imgDrop">
+        <input type="file" id="imgFile" accept="image/*" hidden>
+        <span id="imgDropText">Click or drop an image</span>
+        <img id="imgPreview" alt="" hidden>
+      </label>
+      <textarea id="imgPrompt" rows="2" placeholder="Optional: extra instructions (e.g. dark theme, use purple)"></textarea>
+      <p id="imgStatus" class="status"></p>
+      <div class="row">
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <span class="grow"></span>
+        <button type="button" id="imgAsIs" class="btn">Add image to canvas</button>
+        <button type="button" id="imgGen" class="btn primary">✨ Generate UI (Gemini)</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settingsDlg">
+    <form method="dialog" class="dlg">
+      <h2>Settings</h2>
+      <label>Gemini API key <small>(optional, free from Google AI Studio)</small>
+        <input id="apiKey" type="password" placeholder="AIza…" autocomplete="off">
+      </label>
+      <label>Model
+        <input id="apiModel" type="text" placeholder="gemini-2.5-flash">
+      </label>
+      <p class="hint">Stored only in this browser and sent only to Google. Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
+      <div class="row"><span class="grow"></span><button value="cancel" class="btn ghost">Cancel</button><button id="saveSettings" value="save" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
