@@ -8,7 +8,47 @@
   const comment = (s) => String(s).replace(/--/g, '—');
   const r2 = (n) => Math.round(n * 100) / 100;
 
-  function page(title, css, body, fontCss) {
+  // ---------- 3D ----------
+  // Depth = parallax: with the mouse, a layer moves depth/10 px (forward layers
+  // more, negative depths the other way), so the page looks layered while the
+  // designed layout stays exactly in place. Rotation and tilt are real 3D.
+  const is3d = (l) => !!(l.depth || l.rx || l.ry || l.tilt);
+  function fx(l, parentDepth = 0) {
+    const d = (l.depth || 0) - parentDepth;
+    if (!d && !l.rx && !l.ry && !l.tilt) return { cls: '', style: '', attr: '' };
+    return {
+      cls: ' wma-3d',
+      style: `;--d:${r2(d / 10)}px;--rx:${l.rx || 0}deg;--ry:${l.ry || 0}deg`,
+      attr: l.tilt ? ' data-tilt' : '',
+    };
+  }
+  const CSS_3D = `
+  .wma-3d { transform: perspective(1200px) translate3d(calc(var(--mx, 0) * var(--d)), calc(var(--my, 0) * var(--d)), 0) rotateX(calc(var(--rx) + var(--tx, 0deg))) rotateY(calc(var(--ry) + var(--ty, 0deg))); transition: transform .3s ease-out; }`;
+  const JS_3D = `<script>
+(() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const root = document.documentElement.style;
+  let tx = 0, ty = 0, cx = 0, cy = 0;
+  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { tx = (e.clientX / innerWidth - 0.5) * 2; ty = (e.clientY / innerHeight - 0.5) * 2; } });
+  document.addEventListener('pointerleave', () => { tx = ty = 0; });
+  (function frame() {
+    cx += (tx - cx) * 0.08; cy += (ty - cy) * 0.08;
+    root.setProperty('--mx', cx.toFixed(4)); root.setProperty('--my', cy.toFixed(4));
+    requestAnimationFrame(frame);
+  })();
+  document.querySelectorAll('[data-tilt]').forEach((el) => {
+    el.addEventListener('pointermove', (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--tx', (-((e.clientY - r.top) / r.height - 0.5) * 18).toFixed(2) + 'deg');
+      el.style.setProperty('--ty', (((e.clientX - r.left) / r.width - 0.5) * 18).toFixed(2) + 'deg');
+    });
+    el.addEventListener('pointerleave', () => { el.style.setProperty('--tx', '0deg'); el.style.setProperty('--ty', '0deg'); });
+  });
+})();
+</script>`;
+
+  function page(title, css, body, fontCss, threeD) {
+    if (threeD) { css += CSS_3D; body += `\n${JS_3D}`; }
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -28,13 +68,15 @@ ${body}
 
   // ---------- fixed ----------
   function buildFixedHtml(layers, fontCss = '') {
-    const vis = layers.map((l, i) => ({ ...l, z: i + 1 })).filter((l) => !l.hidden);
+    const vis = layers.map((l, i) => ({ ...l, depth: l.z || 0, z: i + 1 })).filter((l) => !l.hidden);
     const height = Math.max(...vis.map((l) => l.y + l.h)) + 40;
-    const body = vis.map((l) =>
-      `  <!-- ${comment(l.name)} -->\n  <div class="wma-layer" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px;z-index:${l.z}">${l.html}</div>`).join('\n');
+    const body = vis.map((l) => {
+      const f = fx(l);
+      return `  <!-- ${comment(l.name)} -->\n  <div class="wma-layer${f.cls}"${f.attr} style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px;z-index:${l.z}${f.style}">${l.html}</div>`;
+    }).join('\n');
     return page('My Website', `  body { margin: 0; background: #fff; }
   .wma-page { position: relative; width: ${BOARD}px; height: ${height}px; margin: 0 auto; }
-  .wma-layer { position: absolute; }`, `<div class="wma-page">\n${body}\n</div>`, fontCss);
+  .wma-layer { position: absolute; }`, `<div class="wma-page">\n${body}\n</div>`, fontCss, vis.some(is3d));
   }
 
   // ---------- fluid CSS inside a layer ----------
@@ -138,14 +180,15 @@ ${body}
   const contains = (a, b) => b.x >= a.x - 4 && b.y >= a.y - 4 && b.x + b.w <= a.x + a.w + 4 && b.y + b.h <= a.y + a.h + 4;
   const pad = (n) => ' '.repeat(n);
 
-  function single(l, style, ind, col) {
+  function single(l, style, ind, col, parentDepth) {
+    const f = fx(l, parentDepth);
     const tpl = document.createElement('template'); tpl.innerHTML = l.html;
     const fixedShape = [...tpl.content.children].every((el) => isDecorative(el) || REPLACED.test(el.tagName));
-    return `${pad(ind)}<!-- ${comment(l.name)} -->\n${pad(ind)}<div class="wma-item${col ? ' wma-col' : ''}" style="${style};z-index:${l.z}${fixedShape ? `;aspect-ratio:${l.w}/${l.h}` : ''}">${fluidHtml(l.html)}</div>`;
+    return `${pad(ind)}<!-- ${comment(l.name)} -->\n${pad(ind)}<div class="wma-item${col ? ' wma-col' : ''}${f.cls}"${f.attr} style="${style};z-index:${l.z}${fixedShape ? `;aspect-ratio:${l.w}/${l.h}` : ''}${f.style}">${fluidHtml(l.html)}</div>`;
   }
 
   // Lays out layers (coordinates relative to a box `boardW` wide) as wrapping rows.
-  function layout(layers, boardW, ind) {
+  function layout(layers, boardW, ind, parentDepth = 0) {
     const sorted = [...layers].sort((a, b) => a.y - b.y || a.x - b.x);
     let prevBottom = 0;
     const html = toRows(sorted).map((row) => {
@@ -156,7 +199,7 @@ ${body}
         // Columns of a multi-column row (cards…) may grow to fill the line once they wrap.
         const col = row.clusters.length > 1 && c.w >= 240;
         const common = `flex:0 1 ${c.w}px;margin-left:${ml}%;margin-top:${vSpace(c.y - row.top)}${col ? `;--wma-basis:min(${c.w}px, 300px)` : ''}`;
-        if (c.layers.length === 1) return single(c.layers[0], common, ind + 2, col);
+        if (c.layers.length === 1) return single(c.layers[0], common, ind + 2, col, parentDepth);
 
         // One layer wraps all the others (a card, a banner…): it becomes the
         // background and the rest flows inside it, so the box can grow on mobile.
@@ -165,18 +208,21 @@ ${body}
         if (rest.every((l) => contains(base, l))) {
           const inner = rest.map((l) => ({ ...l, x: l.x - base.x, y: l.y - base.y }));
           const innerBottom = Math.max(...inner.map((l) => l.y + l.h));
+          const f = fx(base, parentDepth);
           return `${pad(ind + 2)}<!-- ${comment(base.name)} -->
-${pad(ind + 2)}<div class="wma-box${col ? ' wma-col' : ''}" style="${common};padding-bottom:${vSpace(base.h - innerBottom)}">
+${pad(ind + 2)}<div class="wma-box${col ? ' wma-col' : ''}${f.cls}"${f.attr} style="${common};padding-bottom:${vSpace(base.h - innerBottom)}${f.style}">
 ${pad(ind + 4)}<div class="wma-bg" style="z-index:${base.z}">${fluidHtml(base.html)}</div>
 ${pad(ind + 4)}<div class="wma-inner" style="z-index:${base.z}">
-${layout(inner, base.w, ind + 4)}
+${layout(inner, base.w, ind + 4, base.depth || 0)}
 ${pad(ind + 4)}</div>
 ${pad(ind + 2)}</div>`;
         }
 
         // Overlapping layers with no clear container: scale them together.
-        const kids = c.layers.map((l) =>
-          `${pad(ind + 4)}<!-- ${comment(l.name)} -->\n${pad(ind + 4)}<div class="wma-layer" style="left:${r2(((l.x - c.x) / c.w) * 100)}%;top:${r2(((l.y - c.y) / c.h) * 100)}%;width:${r2((l.w / c.w) * 100)}%;height:${r2((l.h / c.h) * 100)}%;z-index:${l.z}">${fluidHtml(l.html)}</div>`).join('\n');
+        const kids = c.layers.map((l) => {
+          const f = fx(l, parentDepth);
+          return `${pad(ind + 4)}<!-- ${comment(l.name)} -->\n${pad(ind + 4)}<div class="wma-layer${f.cls}"${f.attr} style="left:${r2(((l.x - c.x) / c.w) * 100)}%;top:${r2(((l.y - c.y) / c.h) * 100)}%;width:${r2((l.w / c.w) * 100)}%;height:${r2((l.h / c.h) * 100)}%;z-index:${l.z}${f.style}">${fluidHtml(l.html)}</div>`;
+        }).join('\n');
         return `${pad(ind + 2)}<div class="wma-stack" style="${common};aspect-ratio:${c.w}/${c.h}">\n${kids}\n${pad(ind + 2)}</div>`;
       }).join('\n');
       const out = `${pad(ind)}<div class="wma-row" style="margin-top:${vSpace(row.top - prevBottom)}">\n${cells}\n${pad(ind)}</div>`;
@@ -187,7 +233,7 @@ ${pad(ind + 2)}</div>`;
   }
 
   function buildResponsiveHtml(layers, fontCss = '') {
-    const vis = layers.map((l, i) => ({ ...l, z: i + 1 })).filter((l) => !l.hidden);
+    const vis = layers.map((l, i) => ({ ...l, depth: l.z || 0, z: i + 1 })).filter((l) => !l.hidden);
     const out = layout(vis, BOARD, 2);
     return page('My Website', `  *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; background: #fff; overflow-x: hidden; }
@@ -209,7 +255,7 @@ ${pad(ind + 2)}</div>`;
     .wma-page { padding: 0 12px 32px; }
     .wma-row > *, .wma-row > .wma-col { margin-left: 0 !important; }
     .wma-box > .wma-inner { padding: 0 20px; }
-  }`, `<div class="wma-page">\n${out}\n</div>`, fontCss);
+  }`, `<div class="wma-page">\n${out}\n</div>`, fontCss, vis.some(is3d));
   }
 
   window.WMAExport = { buildFixedHtml, buildResponsiveHtml };

@@ -8,11 +8,14 @@ Build a website UI by collecting pieces from other websites:
    - **drag** it straight onto the canvas.
    - `↑` / `↓` select the parent / child of the highlighted element (e.g. go from a heading up to the whole card).
 3. **Canvas**: drag to move, use the corner handle to resize, double-click to edit text, `Delete` to remove, arrow keys to nudge, `Ctrl+D` to duplicate.
-4. **Layers**: every element gets an automatic name (e.g. `Link: Get started`). Double-click to rename, drag to reorder, toggle visibility.
-5. **Image → UI**: upload a screenshot, painting or rough sketch.
+4. **Layers**: every element gets an automatic name (e.g. `Link: Get started`) and a mini preview. Hover a row to highlight that element on the canvas. Double-click to rename, drag to reorder, toggle visibility.
+5. **3D**: select a layer and set its **Depth** (towards / away from the viewer), **Rotate X / Y**, and **Tilt on hover** in the panel under the layer list.
+   - **🧊 3D view** (above the canvas) tilts the board and lifts every layer to its own height with its name, so you can see what sits where. Drag empty space to orbit, scroll to zoom, *Spread* sets the gap between layers, click a layer to select it.
+   - In the exported page, layers move with the mouse by their depth (parallax), rotations are real 3D, and tilt layers lean towards the cursor. Touch screens and "reduce motion" users get the static layout.
+6. **Image → UI**: upload a screenshot, painting or rough sketch.
    - *Add image to canvas* works without any key.
    - *Generate UI (Gemini)* turns it into HTML/CSS using your free Google AI Studio API key (⚙ Settings). The key stays in your browser and is only sent to Google.
-6. **Export index.html**: opens a preview where you can switch between Desktop / Tablet / Mobile, then downloads one HTML file.
+7. **Export index.html**: opens a preview where you can switch between Desktop / Tablet / Mobile, then downloads one HTML file.
    - **Responsive** (default): elements are grouped into rows that wrap on smaller screens; widths, fonts, spacing and grids inside each element become fluid. A big element that holds others (a banner, a card) becomes their background box, so it grows when its text wraps.
    - **Fixed 1280px**: pixel-exact copy of the canvas.
    - **Fonts**: the original site's web fonts travel with each copied element and are embedded in the exported file, so it looks right even offline. Only the faces actually used (family, weight, style and the character subsets in the text) are included.

@@ -153,7 +153,7 @@ function renderClips() {
 const canvas = $('#canvas');
 
 function addLayer(src, x, y) {
-  const layer = { id: uid(), name: src.name || 'Block', html: src.html, x: Math.round(x), y: Math.round(y), w: src.w || 300, h: src.h || 150, hidden: false, fonts: cleanFonts(src.fonts) };
+  const layer = { id: uid(), name: src.name || 'Block', html: src.html, x: Math.round(x), y: Math.round(y), w: src.w || 300, h: src.h || 150, hidden: false, fonts: cleanFonts(src.fonts), z: src.z || 0, rx: src.rx || 0, ry: src.ry || 0, tilt: !!src.tilt };
   state.layers.push(layer);
   save(); renderCanvas(); select(layer.id); renderLayers();
   return layer;
@@ -169,8 +169,10 @@ function renderCanvas() {
     const el = document.createElement('div');
     el.className = 'item' + (l.id === selected ? ' sel' : '');
     el.dataset.id = l.id;
+    el.dataset.index = i;
     Object.assign(el.style, { left: l.x + 'px', top: l.y + 'px', width: l.w + 'px', height: l.h + 'px', zIndex: i + 1 });
     el.innerHTML = `<div class="content">${l.html}</div><div class="label">${esc(l.name)}</div><div class="handle"></div>`;
+    applyTransform(el, l);
     canvas.appendChild(el);
     bottom = Math.max(bottom, l.y + l.h + 200);
   });
@@ -182,7 +184,97 @@ function select(id) {
   selected = id;
   canvas.querySelectorAll('.item').forEach((n) => n.classList.toggle('sel', n.dataset.id === id));
   document.querySelectorAll('#layerList li').forEach((n) => n.classList.toggle('sel', n.dataset.id === id));
+  renderInspector();
 }
+
+// ---------- 3D ----------
+const PERSPECTIVE = 1200;
+const view = { on: false, rx: 55, rz: -30, spread: 60, k: 1 };
+const has3d = (l) => !!(l.z || l.rx || l.ry || l.tilt);
+
+function applyTransform(el, l) {
+  const z = l.z || 0, rx = l.rx || 0, ry = l.ry || 0;
+  if (view.on) {
+    const lift = Number(el.dataset.index) * view.spread + z;
+    el.style.transform = `translateZ(${lift}px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+  } else {
+    // 2D editing shows rotation only, so the layout stays exactly as placed;
+    // depth shows in the 3D view and in the exported page.
+    el.style.transform = rx || ry ? `perspective(${PERSPECTIVE}px) rotateX(${rx}deg) rotateY(${ry}deg)` : '';
+  }
+}
+function applyView() {
+  document.body.classList.toggle('view3d', view.on);
+  $('#btn3d').classList.toggle('active', view.on);
+  $('#spreadWrap').classList.toggle('hidden', !view.on);
+  // Fit the whole tilted board in the stage; mouse wheel changes view.k.
+  const stage = $('#stage');
+  const fit = Math.min(stage.clientWidth * 0.75 / (1280 * state.zoom), stage.clientHeight * 1.1 / (canvas.offsetHeight * state.zoom));
+  canvas.style.transform = view.on ? `scale(${(fit * view.k).toFixed(3)}) rotateX(${view.rx}deg) rotateZ(${view.rz}deg)` : '';
+  canvas.querySelectorAll('.item').forEach((el) => applyTransform(el, layerById(el.dataset.id)));
+}
+$('#btn3d').addEventListener('click', () => { stopEditing(); view.on = !view.on; applyView(); });
+$('#stage').addEventListener('wheel', (e) => {
+  if (!view.on) return;
+  e.preventDefault();
+  view.k = Math.max(0.3, Math.min(3, view.k * (e.deltaY < 0 ? 1.1 : 0.9)));
+  applyView();
+}, { passive: false });
+$('#spread').addEventListener('input', (e) => { view.spread = Number(e.target.value); applyView(); });
+
+// Orbit the 3D view by dragging empty space.
+$('#stage').addEventListener('pointerdown', (e) => {
+  if (!view.on || e.target.closest('.item')) return;
+  const start = { x: e.clientX, y: e.clientY, rx: view.rx, rz: view.rz };
+  const stage = $('#stage');
+  stage.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    view.rz = start.rz + (ev.clientX - start.x) * 0.3;
+    view.rx = Math.max(0, Math.min(80, start.rx - (ev.clientY - start.y) * 0.3));
+    applyView();
+  };
+  const up = () => { stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up); };
+  stage.addEventListener('pointermove', move);
+  stage.addEventListener('pointerup', up);
+});
+
+// Inspector: 3D settings of the selected layer.
+function renderInspector() {
+  const l = selected && layerById(selected);
+  $('#inspector').classList.toggle('hidden', !l);
+  if (!l) return;
+  $('#inspName').textContent = l.name;
+  for (const k of ['z', 'rx', 'ry']) { $(`#insp-${k}`).value = l[k] || 0; $(`#insp-${k}-v`).textContent = l[k] || 0; }
+  $('#insp-tilt').checked = !!l.tilt;
+}
+for (const k of ['z', 'rx', 'ry']) {
+  $(`#insp-${k}`).addEventListener('input', (e) => {
+    const l = layerById(selected);
+    if (!l) return;
+    l[k] = Number(e.target.value);
+    $(`#insp-${k}-v`).textContent = l[k];
+    const el = canvas.querySelector(`.item[data-id="${l.id}"]`);
+    if (el) applyTransform(el, l);
+    saveSoon();
+    refreshTag(l);
+  });
+}
+$('#insp-tilt').addEventListener('change', (e) => { const l = layerById(selected); if (l) { l.tilt = e.target.checked; save(); refreshTag(l); } });
+$('#insp-reset').addEventListener('click', () => {
+  const l = layerById(selected);
+  if (!l) return;
+  l.z = l.rx = l.ry = 0; l.tilt = false;
+  save(); renderCanvas(); renderLayers(); renderInspector();
+});
+function refreshTag(l) {
+  const li = document.querySelector(`#layerList li[data-id="${l.id}"]`);
+  if (!li) return;
+  const tag = li.querySelector('.tag3d');
+  if (has3d(l) && !tag) li.querySelector('.del').insertAdjacentHTML('beforebegin', '<span class="tag3d" title="Has 3D settings">3D</span>');
+  if (!has3d(l) && tag) tag.remove();
+}
+let saveTimer;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); }
 const layerById = (id) => state.layers.find((l) => l.id === id);
 
 // Pointer coordinates → canvas coordinates (CSS zoom scales the rect).
@@ -194,11 +286,12 @@ function toCanvas(clientX, clientY) {
 // Move / resize with pointer events.
 canvas.addEventListener('pointerdown', (e) => {
   const item = e.target.closest('.item');
-  if (!item) { select(null); stopEditing(); return; }
+  if (!item) { if (!view.on) select(null); stopEditing(); return; }
   if (item.classList.contains('editing')) return;
   stopEditing();
   const l = layerById(item.dataset.id);
   select(l.id);
+  if (view.on) return; // 3D view is for looking and picking, not moving
   const resizing = e.target.classList.contains('handle');
   const start = { x: e.clientX, y: e.clientY, lx: l.x, ly: l.y, w: l.w, h: l.h };
   item.setPointerCapture(e.pointerId);
@@ -221,7 +314,7 @@ canvas.addEventListener('pointerdown', (e) => {
 // Double-click → edit text in place.
 canvas.addEventListener('dblclick', (e) => {
   const item = e.target.closest('.item');
-  if (!item) return;
+  if (!item || view.on) return;
   item.classList.add('editing');
   const c = item.querySelector('.content');
   c.contentEditable = 'true'; c.focus();
@@ -296,7 +389,11 @@ function renderLayers() {
     const li = document.createElement('li');
     li.dataset.id = l.id; li.draggable = true;
     li.className = (l.id === selected ? 'sel ' : '') + (l.hidden ? 'off' : '');
-    li.innerHTML = `<button class="x eye" title="Show / hide">${l.hidden ? '◌' : '●'}</button><span class="nm" title="${esc(l.name)}">${esc(l.name)}</span><button class="x del" title="Delete">✕</button>`;
+    const sc = Math.min(44 / l.w, 30 / l.h);
+    li.innerHTML = `<button class="x eye" title="Show / hide">${l.hidden ? '◌' : '●'}</button><span class="mini"><span style="width:${l.w}px;height:${l.h}px;transform:scale(${sc})">${l.html}</span></span><span class="nm" title="${esc(l.name)}">${esc(l.name)}</span>${has3d(l) ? '<span class="tag3d" title="Has 3D settings">3D</span>' : ''}<button class="x del" title="Delete">✕</button>`;
+    // Hover a row → highlight its element on the canvas (answers "which one is this?").
+    li.addEventListener('mouseenter', () => canvas.querySelector(`.item[data-id="${l.id}"]`)?.classList.add('hl'));
+    li.addEventListener('mouseleave', () => canvas.querySelector(`.item[data-id="${l.id}"]`)?.classList.remove('hl'));
     li.addEventListener('click', () => select(l.id));
     li.querySelector('.eye').addEventListener('click', (e) => { e.stopPropagation(); l.hidden = !l.hidden; save(); renderCanvas(); renderLayers(); });
     li.querySelector('.del').addEventListener('click', (e) => { e.stopPropagation(); removeLayer(l.id); });
@@ -485,6 +582,7 @@ $('#saveSettings').addEventListener('click', () => {
 
 // ---------- boot ----------
 loadTemplates();
+renderInspector();
 renderClips();
 renderCanvas();
 renderLayers();

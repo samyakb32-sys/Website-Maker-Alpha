@@ -114,3 +114,27 @@ dialog.wide { width: min(1400px, 96vw); }
 .device-wrap { height: min(72vh, 820px); background: #0b0d12; border-radius: 10px; overflow: auto; display: flex; justify-content: center; padding: 12px; }
 .device-wrap iframe { border: 0; background: #fff; height: 100%; border-radius: 6px; transition: width .2s; flex: none; }
 .dlg label.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+
+/* ---------- 3D ---------- */
+body.view3d .canvas, body.view3d .item { transform-style: preserve-3d; }
+.item.hl { outline: 2px solid #f59e0b !important; outline-offset: 2px; }
+.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.spread { display: flex; align-items: center; gap: 6px; }
+.spread input { width: 110px; accent-color: var(--accent); }
+body.view3d .stage { perspective: 2400px; cursor: grab; overflow: hidden; display: flex; justify-content: center; align-items: center; }
+body.view3d .canvas { transform-origin: 50% 50%; }
+body.view3d .canvas { transition: transform .05s; background: rgba(255,255,255,.85); flex: none; }
+body.view3d .item { transition: transform .25s; cursor: pointer; }
+body.view3d .item .label { display: block; }
+body.view3d .item > .content { box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+body.view3d .item .handle { display: none !important; }
+.layers li .mini { width: 44px; height: 30px; flex: none; background: #fff; border-radius: 4px; overflow: hidden; position: relative; }
+.layers li .mini > span { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.tag3d { font-size: 10px; font-weight: 700; color: var(--accent2); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+.inspector { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; font-size: 12px; }
+.inspector .insp-head { display: flex; gap: 8px; align-items: baseline; }
+.inspector .insp-head span { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inspector label { display: block; color: var(--muted); }
+.inspector label.check { display: flex; align-items: center; gap: 8px; }
+.inspector input[type=range] { display: block; width: 100%; margin-top: 4px; accent-color: var(--accent); }
+.inspector output { color: var(--text); font-weight: 600; }
