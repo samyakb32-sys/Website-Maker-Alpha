@@ -8,13 +8,13 @@
   const comment = (s) => String(s).replace(/--/g, '—');
   const r2 = (n) => Math.round(n * 100) / 100;
 
-  function page(title, css, body) {
+  function page(title, css, body, fontCss) {
     return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
+<title>${esc(title)}</title>${fontCss ? `\n<style>\n${fontCss}\n</style>` : ''}
 <style>
 ${css}
 </style>
@@ -27,14 +27,14 @@ ${body}
   }
 
   // ---------- fixed ----------
-  function buildFixedHtml(layers) {
+  function buildFixedHtml(layers, fontCss = '') {
     const vis = layers.map((l, i) => ({ ...l, z: i + 1 })).filter((l) => !l.hidden);
     const height = Math.max(...vis.map((l) => l.y + l.h)) + 40;
     const body = vis.map((l) =>
       `  <!-- ${comment(l.name)} -->\n  <div class="wma-layer" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px;z-index:${l.z}">${l.html}</div>`).join('\n');
     return page('My Website', `  body { margin: 0; background: #fff; }
   .wma-page { position: relative; width: ${BOARD}px; height: ${height}px; margin: 0 auto; }
-  .wma-layer { position: absolute; }`, `<div class="wma-page">\n${body}\n</div>`);
+  .wma-layer { position: absolute; }`, `<div class="wma-page">\n${body}\n</div>`, fontCss);
   }
 
   // ---------- fluid CSS inside a layer ----------
@@ -186,7 +186,7 @@ ${pad(ind + 2)}</div>`;
     return html;
   }
 
-  function buildResponsiveHtml(layers) {
+  function buildResponsiveHtml(layers, fontCss = '') {
     const vis = layers.map((l, i) => ({ ...l, z: i + 1 })).filter((l) => !l.hidden);
     const out = layout(vis, BOARD, 2);
     return page('My Website', `  *, *::before, *::after { box-sizing: border-box; }
@@ -209,7 +209,7 @@ ${pad(ind + 2)}</div>`;
     .wma-page { padding: 0 12px 32px; }
     .wma-row > *, .wma-row > .wma-col { margin-left: 0 !important; }
     .wma-box > .wma-inner { padding: 0 20px; }
-  }`, `<div class="wma-page">\n${out}\n</div>`);
+  }`, `<div class="wma-page">\n${out}\n</div>`, fontCss);
   }
 
   window.WMAExport = { buildFixedHtml, buildResponsiveHtml };

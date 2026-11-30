@@ -33,6 +33,33 @@ function sanitize(html) {
   return tpl.innerHTML;
 }
 
+// ---------- fonts ----------
+// Each clip/layer carries the @font-face rules it needs (font files served by /fonts/...).
+function cleanFonts(list) {
+  return (Array.isArray(list) ? list : []).filter((css) => typeof css === 'string' && /^@font-face\{[^{}<]*\}$/.test(css));
+}
+function syncFonts() {
+  let el = document.getElementById('wma-fonts');
+  if (!el) { el = document.createElement('style'); el.id = 'wma-fonts'; document.head.appendChild(el); }
+  const all = new Set([...state.clipboard, ...state.layers].flatMap((x) => x.fonts || []));
+  const css = [...all].join('\n');
+  if (el.textContent !== css) el.textContent = css;
+}
+const layerFonts = () => [...new Set(state.layers.filter((l) => !l.hidden).flatMap((l) => l.fonts || []))];
+
+// Exported file must work on its own: swap /fonts/... URLs for embedded data: URIs.
+async function inlineFonts(css) {
+  const urls = [...new Set([...css.matchAll(/url\("(\/fonts\/[^"]+)"\)/g)].map((m) => m[1]))];
+  const map = {};
+  await Promise.all(urls.map(async (u) => {
+    try {
+      const blob = await fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+      map[u] = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+    } catch { /* font unavailable: browser falls back to the next family */ }
+  }));
+  return css.replace(/url\("(\/fonts\/[^"]+)"\)/g, (all, u) => (map[u] ? `url("${map[u]}")` : all));
+}
+
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
@@ -101,10 +128,11 @@ window.addEventListener('message', (e) => {
 
 // ---------- clipboard ----------
 function addClip(item) {
-  state.clipboard.unshift({ id: uid(), name: item.name, html: sanitize(item.html), w: item.w, h: item.h, source: item.source || '' });
+  state.clipboard.unshift({ id: uid(), name: item.name, html: sanitize(item.html), w: item.w, h: item.h, source: item.source || '', fonts: cleanFonts(item.fonts) });
   save(); renderClips();
 }
 function renderClips() {
+  syncFonts();
   $('#clipCount').textContent = state.clipboard.length;
   const box = $('#clipList');
   box.innerHTML = state.clipboard.length ? '' : '<p class="hint">Empty.</p>';
@@ -125,13 +153,14 @@ function renderClips() {
 const canvas = $('#canvas');
 
 function addLayer(src, x, y) {
-  const layer = { id: uid(), name: src.name || 'Block', html: src.html, x: Math.round(x), y: Math.round(y), w: src.w || 300, h: src.h || 150, hidden: false };
+  const layer = { id: uid(), name: src.name || 'Block', html: src.html, x: Math.round(x), y: Math.round(y), w: src.w || 300, h: src.h || 150, hidden: false, fonts: cleanFonts(src.fonts) };
   state.layers.push(layer);
   save(); renderCanvas(); select(layer.id); renderLayers();
   return layer;
 }
 
 function renderCanvas() {
+  syncFonts();
   canvas.querySelectorAll('.item').forEach((n) => n.remove());
   $('#emptyHint').classList.toggle('hidden', state.layers.length > 0);
   let bottom = 900;
@@ -300,8 +329,8 @@ function renderLayers() {
 // ---------- export ----------
 const exportDlg = $('#exportDlg');
 let previewWidth = 1280;
-function currentExport() {
-  return $('#exportFixed').checked ? WMAExport.buildFixedHtml(state.layers) : WMAExport.buildResponsiveHtml(state.layers);
+function currentExport(fontCss = layerFonts().join('\n')) {
+  return $('#exportFixed').checked ? WMAExport.buildFixedHtml(state.layers, fontCss) : WMAExport.buildResponsiveHtml(state.layers, fontCss);
 }
 function refreshPreview() {
   const frame = $('#exportFrame');
@@ -327,9 +356,15 @@ document.querySelectorAll('#deviceSeg button').forEach((b) => b.addEventListener
 }));
 $('#exportFixed').addEventListener('change', refreshPreview);
 $('#exportClose').addEventListener('click', () => exportDlg.close());
-$('#exportDownload').addEventListener('click', () => {
+$('#exportDownload').addEventListener('click', async () => {
+  const btn = $('#exportDownload');
+  btn.disabled = true;
+  const fonts = layerFonts();
+  if (fonts.length) toast(`Embedding ${fonts.length} font file${fonts.length > 1 ? 's' : ''}…`);
+  const html = currentExport(await inlineFonts(fonts.join('\n')));
+  btn.disabled = false;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([currentExport()], { type: 'text/html' }));
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   a.download = 'index.html';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);

@@ -31,6 +31,68 @@
     return txt ? `${kind}: ${txt}` : kind;
   }
 
+  // ---- fonts ----
+  // @font-face list the server extracted from this site (font files proxied via /fonts).
+  let FACES = [];
+  const tplId = (location.pathname.match(/^\/templates\/([^/]+)\//) || [])[1];
+  if (tplId) fetch(`${location.origin}/templates/${tplId}/fonts.json`).then((r) => r.json()).then((f) => { FACES = f; }).catch(() => {});
+
+  const norm = (f) => f.trim().replace(/^['"]|['"]$/g, '').trim().toLowerCase();
+  function parseRange(r) {
+    return r.split(',').map((part) => {
+      const t = part.trim().replace(/^u\+/i, '');
+      if (!t) return null;
+      if (t.includes('?')) return [parseInt(t.replace(/\?/g, '0'), 16), parseInt(t.replace(/\?/g, 'F'), 16)];
+      const [a, b] = t.split('-');
+      return [parseInt(a, 16), parseInt(b || a, 16)];
+    }).filter((x) => x && !isNaN(x[0]));
+  }
+  const weightRange = (w) => {
+    const map = { normal: 400, bold: 700 };
+    const nums = w.split(/\s+/).map((x) => map[x] || parseInt(x, 10)).filter((x) => !isNaN(x));
+    return nums.length ? [nums[0], nums[nums.length - 1]] : [400, 400];
+  };
+
+  // Faces needed to render `root`: per family/weight/style actually used, and only
+  // the unicode-range subsets that cover characters present in the text.
+  function fontsFor(root) {
+    if (!FACES.length) return [];
+    const families = new Set(FACES.map((f) => f.family.toLowerCase()));
+    const uses = new Map(); // "family|weight|style" -> Set(codepoints)
+    const els = [root, ...root.querySelectorAll('*')];
+    for (const el of els) {
+      const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')
+        + (el.matches('input,textarea,button') ? (el.value || el.placeholder || '') : '');
+      if (!text.trim()) continue;
+      const cs = getComputedStyle(el);
+      const fam = cs.fontFamily.split(',').map(norm).find((f) => families.has(f));
+      if (!fam) continue;
+      const key = `${fam}|${parseInt(cs.fontWeight, 10) || 400}|${cs.fontStyle === 'normal' ? 'normal' : 'italic'}`;
+      if (!uses.has(key)) uses.set(key, new Set());
+      for (const ch of text) uses.get(key).add(ch.codePointAt(0));
+    }
+    const picked = new Set();
+    for (const [key, chars] of uses) {
+      const [fam, w, style] = key.split('|');
+      const weight = Number(w);
+      let faces = FACES.filter((f) => f.family.toLowerCase() === fam && (style === 'normal' ? f.style === 'normal' : f.style !== 'normal'));
+      if (!faces.length) faces = FACES.filter((f) => f.family.toLowerCase() === fam);
+      // Exact weight (or a variable-font range containing it), else the closest one.
+      let match = faces.filter((f) => { const [a, b] = weightRange(f.weight); return weight >= a && weight <= b; });
+      if (!match.length && faces.length) {
+        const dist = (f) => Math.min(...weightRange(f.weight).map((x) => Math.abs(x - weight)));
+        const best = Math.min(...faces.map(dist));
+        match = faces.filter((f) => dist(f) === best);
+      }
+      for (const f of match) {
+        if (!f.unicodeRange) { picked.add(f.css); continue; }
+        const ranges = parseRange(f.unicodeRange);
+        for (const cp of chars) if (ranges.some(([a, b]) => cp >= a && cp <= b)) { picked.add(f.css); break; }
+      }
+    }
+    return [...picked];
+  }
+
   // ---- style snapshot ----
   const SKIP = /^(-webkit-(?!text-fill|background-clip|line-clamp|box-orient)|transition|animation|will-change|inset-|margin-(block|inline)|padding-(block|inline)|border-(block|inline)|(min-|max-)?(inline|block)-size|scroll-|overscroll|cursor$|caret|outline)/;
   const ALWAYS = /^border-(top|right|bottom|left)-(width|style)$/;
@@ -101,7 +163,8 @@
       html: clone.outerHTML,
       w: Math.max(20, Math.round(r.width)),
       h: Math.max(10, Math.round(r.height)),
-      source: location.hostname || document.baseURI,
+      source: (() => { try { return new URL(document.baseURI).hostname; } catch { return ''; } })(),
+      fonts: fontsFor(el),
     };
   }
 
