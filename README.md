@@ -12,7 +12,9 @@ Build a website UI by collecting pieces from other websites:
 5. **Image → UI**: upload a screenshot, painting or rough sketch.
    - *Add image to canvas* works without any key.
    - *Generate UI (Gemini)* turns it into HTML/CSS using your free Google AI Studio API key (⚙ Settings). The key stays in your browser and is only sent to Google.
-6. **Export index.html**: downloads the whole canvas as one HTML file.
+6. **Export index.html**: opens a preview where you can switch between Desktop / Tablet / Mobile, then downloads one HTML file.
+   - **Responsive** (default): elements are grouped into rows that wrap on smaller screens; widths, fonts, spacing and grids inside each element become fluid. A big element that holds others (a banner, a card) becomes their background box, so it grows when its text wraps.
+   - **Fixed 1280px**: pixel-exact copy of the canvas.
 
 ## Run
 
@@ -30,11 +32,12 @@ Playwright is optional. With it, pages are fully rendered (JavaScript-heavy site
 
 - `server.js` downloads the page, strips its scripts and serves it from this app's own origin with `public/picker.js` injected, so the editor can read and copy its elements.
 - `picker.js` copies an element with its computed styles inlined, so it looks the same outside the original site.
+- `public/export.js` builds the exported HTML (fixed and responsive).
 - `public/app.js` is the editor (clipboard, canvas, layers, export, Gemini). The project is kept in the browser's localStorage.
 
 ## Known limits (v0.1)
 
-- Copied elements keep fixed pixel sizes, so the exported page is not responsive yet.
+- The responsive export is automatic: it works best when elements in the same row are placed side by side and roughly top-aligned. Elements that overlap without one containing the others are scaled together instead of reflowing.
 - Custom web fonts and `::before` / `::after` decorations of the original site are not carried over.
 - Interactive behaviour (menus, sliders) is not copied, only the look.
 - The server downloads any URL you give it. It listens on 127.0.0.1 only; do not expose it to the internet.

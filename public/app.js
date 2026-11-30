@@ -298,39 +298,44 @@ function renderLayers() {
 }
 
 // ---------- export ----------
-function exportHtml() {
-  const visible = state.layers.filter((l) => !l.hidden);
-  if (!visible.length) return toast('Canvas is empty');
-  const height = Math.max(...visible.map((l) => l.y + l.h)) + 40;
-  const body = visible.map((l, i) =>
-    `  <!-- ${l.name.replace(/--/g, '—')} -->\n  <div class="wma-layer" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px;z-index:${i + 1}">${l.html}</div>`).join('\n');
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=1280">
-<title>My Website</title>
-<style>
-  body { margin: 0; background: #fff; }
-  .wma-page { position: relative; width: 1280px; height: ${height}px; margin: 0 auto; }
-  .wma-layer { position: absolute; }
-</style>
-</head>
-<body>
-<div class="wma-page">
-${body}
-</div>
-</body>
-</html>
-`;
+const exportDlg = $('#exportDlg');
+let previewWidth = 1280;
+function currentExport() {
+  return $('#exportFixed').checked ? WMAExport.buildFixedHtml(state.layers) : WMAExport.buildResponsiveHtml(state.layers);
+}
+function refreshPreview() {
+  const frame = $('#exportFrame');
+  const wrap = frame.parentElement;
+  // Wider than the dialog: render at true width and scale down so media queries see the real size.
+  const avail = wrap.clientWidth - 24;
+  const scale = Math.min(1, avail / previewWidth);
+  frame.style.width = previewWidth + 'px';
+  frame.style.height = (wrap.clientHeight - 24) / scale + 'px';
+  frame.style.transform = `scale(${scale})`;
+  frame.style.transformOrigin = 'top center';
+  frame.srcdoc = currentExport();
+}
+function openExport() {
+  if (!state.layers.some((l) => !l.hidden)) return toast('Canvas is empty');
+  exportDlg.showModal();
+  refreshPreview();
+}
+document.querySelectorAll('#deviceSeg button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#deviceSeg button').forEach((x) => x.classList.toggle('active', x === b));
+  previewWidth = Number(b.dataset.w);
+  refreshPreview();
+}));
+$('#exportFixed').addEventListener('change', refreshPreview);
+$('#exportClose').addEventListener('click', () => exportDlg.close());
+$('#exportDownload').addEventListener('click', () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.href = URL.createObjectURL(new Blob([currentExport()], { type: 'text/html' }));
   a.download = 'index.html';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('index.html downloaded');
-}
-$('#btnExport').addEventListener('click', exportHtml);
+});
+$('#btnExport').addEventListener('click', openExport);
 $('#btnClear').addEventListener('click', () => {
   if (!state.layers.length || !confirm('Remove every layer from the canvas?')) return;
   state.layers = []; selected = null; save(); renderCanvas(); renderLayers();

@@ -107,7 +107,31 @@
     </form>
   </dialog>
 
+  <!-- Export preview -->
+  <dialog id="exportDlg" class="wide">
+    <div class="dlg">
+      <div class="row">
+        <h2>Export preview</h2>
+        <span class="grow"></span>
+        <div class="seg" id="deviceSeg">
+          <button type="button" data-w="1280" class="active">🖥 Desktop</button>
+          <button type="button" data-w="768">Tablet</button>
+          <button type="button" data-w="375">📱 Mobile</button>
+        </div>
+        <span class="grow"></span>
+        <button type="button" id="exportClose" class="btn ghost sm">✕</button>
+      </div>
+      <div class="device-wrap"><iframe id="exportFrame" title="Export preview"></iframe></div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="exportFixed"> Fixed 1280px layout (pixel-exact, not responsive)</label>
+        <span class="grow"></span>
+        <button type="button" id="exportDownload" class="btn primary">⬇ Download index.html</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast"></div>
+  <script src="/export.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
