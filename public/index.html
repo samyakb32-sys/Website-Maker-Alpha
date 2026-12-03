@@ -120,7 +120,18 @@
         <input id="apiModel" type="text" placeholder="gemini-2.5-flash">
       </label>
       <p class="hint">Stored only in this browser and sent only to Google. Get a key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</p>
-      <div class="row"><span class="grow"></span><button value="cancel" class="btn ghost">Cancel</button><button id="saveSettings" value="save" class="btn primary">Save</button></div>
+      <div class="row"><button type="button" id="btnLogout" class="btn ghost hidden">Log out</button><span class="grow"></span><button value="cancel" class="btn ghost">Cancel</button><button id="saveSettings" value="save" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <!-- Login (online version only) -->
+  <dialog id="loginDlg">
+    <form id="loginForm" class="dlg">
+      <h2>◆ Website Maker Alpha</h2>
+      <p id="loginHint" class="hint">Enter the password to open your workspace.</p>
+      <input id="loginPw" type="password" placeholder="Password" autocomplete="current-password" required>
+      <p id="loginStatus" class="status"></p>
+      <div class="row"><span class="grow"></span><button class="btn primary" type="submit">Log in</button></div>
     </form>
   </dialog>
 

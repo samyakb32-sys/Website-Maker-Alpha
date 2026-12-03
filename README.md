@@ -33,9 +33,27 @@ Then open http://127.0.0.1:3000.
 
 Playwright is optional. With it, pages are fully rendered (JavaScript-heavy sites work) and get thumbnails. Without it, the server falls back to a plain download, which works only for server-rendered sites.
 
+## Put it online (Vercel)
+
+The same app runs on Vercel, with a password and a private file store for the templates.
+
+1. On [vercel.com](https://vercel.com): **Add New → Project**, import this GitHub repository, and press **Deploy** (no settings needed, `vercel.json` has them).
+2. In the project: **Storage → Create → Blob**, choose **Private**, and connect it to the project. This adds `BLOB_READ_WRITE_TOKEN` automatically.
+3. **Settings → Environment Variables**: add `APP_PASSWORD` with a password of your choice.
+4. **Deployments → ⋯ → Redeploy**, so the new settings are used.
+
+Open the project's URL and log in with the password. Only someone with the password can download sites or see your templates. The Gemini key still stays in your own browser.
+
+Limits online:
+
+- Each download must finish within 60 seconds (Vercel's limit for this function), so very heavy sites may fail; try again or use the local version.
+- Vercel Blob has a free allowance (storage and transfers); a few dozen templates fit easily, delete old ones you no longer need.
+- Very large pages (over about 4 MB after compression) cannot be served by a Vercel function.
+
 ## How it works
 
-- `server.js` downloads the page, strips its scripts and serves it from this app's own origin with `public/picker.js` injected, so the editor can read and copy its elements.
+- `lib/core.js` holds the server logic for both versions: `server.js` runs it on your computer (templates in `data/`), `api/handler.js` runs it on Vercel (templates in Vercel Blob, Chrome from `@sparticuz/chromium`).
+- The server downloads the page, strips its scripts and serves it from this app's own origin with `public/picker.js` injected, so the editor can read and copy its elements.
 - `picker.js` copies an element with its computed styles inlined, so it looks the same outside the original site, plus the `@font-face` rules it needs.
 - On download the server collects the site's `@font-face` rules (linked CSS, `@import`, inline styles) into `fonts.json`. Font files are fetched through `/fonts/<template>/<n>` on first use and cached, which avoids the CORS block most sites put on their fonts.
 - `public/export.js` builds the exported HTML (fixed and responsive).
@@ -49,5 +67,5 @@ Playwright is optional. With it, pages are fully rendered (JavaScript-heavy site
 - Embedded fonts make the exported file bigger (typically 30–150 KB per font file).
 - Fonts are licensed. Many commercial fonts (e.g. a brand's custom typeface) may not be reused on your own site; check the license or swap in a free font before publishing.
 - Interactive behaviour (menus, sliders) is not copied, only the look.
-- The server downloads the URLs you give it. It refuses localhost and private-network addresses and listens on 127.0.0.1 only; still, do not expose it to the internet.
+- The server downloads the URLs you give it. It refuses localhost and private-network addresses. The local version listens on 127.0.0.1 only; the online version needs `APP_PASSWORD`, and refuses to work without one.
 - Respect the copyright of the sites you copy from: fine for inspiration and practice, not for copying someone's design or images into a commercial product.

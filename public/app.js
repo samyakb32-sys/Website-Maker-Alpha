@@ -672,10 +672,58 @@ $('#projectFile').addEventListener('change', (e) => { if (e.target.files[0]) ope
 $('#btnUndo').addEventListener('click', undo);
 $('#btnRedo').addEventListener('click', redo);
 
+// ---------- login (online version) ----------
+// The online server answers 401 until the password cookie is set; any such
+// answer opens the login dialog, and a successful login reloads the templates.
+const loginDlg = $('#loginDlg');
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const r = await nativeFetch(...args);
+  const u = String(args[0] && args[0].url || args[0]);
+  if (r.status === 401 && !/\/api\/login$/.test(u) && (u.startsWith('/') || u.startsWith(location.origin))) showLogin();
+  return r;
+};
+function showLogin(msg) {
+  $('#loginHint').textContent = msg || 'Enter the password to open your workspace.';
+  if (!loginDlg.open) loginDlg.showModal();
+  $('#loginPw').focus();
+}
+loginDlg.addEventListener('cancel', (e) => e.preventDefault()); // Esc can't skip it
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('#loginStatus');
+  st.className = 'status'; st.textContent = 'Checking…';
+  const r = await nativeFetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('#loginPw').value }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { st.className = 'status err'; st.textContent = j.error || 'Login failed'; return; }
+  st.textContent = '';
+  $('#loginPw').value = '';
+  loginDlg.close();
+  $('#btnLogout').classList.remove('hidden');
+  if (!$('#viewer').classList.contains('hidden')) $('#viewerFrame').src = $('#viewerFrame').src; // reload an open template
+  loadTemplates();
+});
+$('#btnLogout').addEventListener('click', async () => {
+  await nativeFetch('/api/logout', { method: 'POST' });
+  $('#settingsDlg').close();
+  $('#templateList').innerHTML = '';
+  showLogin('Logged out.');
+});
+async function checkLogin() {
+  const me = await nativeFetch('/api/me').then((r) => r.json()).catch(() => ({ auth: 'open' }));
+  if (me.auth === 'ok') $('#btnLogout').classList.remove('hidden');
+  if (me.auth === 'login') return showLogin();
+  if (me.auth === 'misconfigured') {
+    showLogin('This server has no password yet. Set APP_PASSWORD in the Vercel project settings (Environment Variables), then redeploy.');
+    return;
+  }
+  loadTemplates();
+}
+
 // ---------- boot ----------
 undoStack.cur = snap();
 updateUndoButtons();
-loadTemplates();
+checkLogin();
 renderInspector();
 renderClips();
 renderCanvas();

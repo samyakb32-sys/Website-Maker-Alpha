@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/handler?__p=/api/:path*" },
+    { "source": "/templates/:path*", "destination": "/api/handler?__p=/templates/:path*" },
+    { "source": "/fonts/:path*", "destination": "/api/handler?__p=/fonts/:path*" }
+  ],
+  "functions": {
+    "api/handler.js": {
+      "maxDuration": 60,
+      "memory": 2048,
+      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+    }
+  }
+}

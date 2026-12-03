@@ -1,13 +1,18 @@
 {
   "name": "website-maker-alpha",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Download websites as templates, pick their elements, drag them onto a canvas and export one index.html.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@sparticuz/chromium": "158.0.0",
+    "@vercel/blob": "2.9.0",
+    "playwright-core": "1.65.2"
+  },
   "optionalDependencies": {
     "playwright": "^1.47.0"
   }
