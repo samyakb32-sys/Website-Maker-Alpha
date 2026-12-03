@@ -138,3 +138,8 @@ body.view3d .item .handle { display: none !important; }
 .inspector label.check { display: flex; align-items: center; gap: 8px; }
 .inspector input[type=range] { display: block; width: 100%; margin-top: 4px; accent-color: var(--accent); }
 .inspector output { color: var(--text); font-weight: 600; }
+
+.tpl .ref { position: absolute; top: 6px; right: 40px; background: rgba(0,0,0,.6); border: 0; border-radius: 6px; padding: 2px 7px; cursor: pointer; opacity: 0; color: #fff; }
+.tpl:hover .ref { opacity: 1; }
+.tpl .old { color: #f59e0b; font-weight: 600; }
+.topbar .btn:disabled { opacity: .35; cursor: default; }

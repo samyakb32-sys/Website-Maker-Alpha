@@ -2,12 +2,13 @@
 
 Build a website UI by collecting pieces from other websites:
 
-1. **Templates**: paste a URL and press *Download*. The site is saved locally and shows up in the Templates section.
+1. **Templates**: paste a URL and press *Download*. The site is saved locally and shows up in the Templates section. **↻** on a template downloads it again (latest version, fonts included).
 2. **Pick & drag**: open a template. Hover an element to highlight it, then:
    - **click** to copy it to the **Clipboard**, or
    - **drag** it straight onto the canvas.
    - `↑` / `↓` select the parent / child of the highlighted element (e.g. go from a heading up to the whole card).
-3. **Canvas**: drag to move, use the corner handle to resize, double-click to edit text, `Delete` to remove, arrow keys to nudge, `Ctrl+D` to duplicate.
+3. **Canvas**: drag to move, use the corner handle to resize, double-click to edit text, `Delete` to remove, arrow keys to nudge, `Ctrl+D` to duplicate, `Ctrl+Z` / `Ctrl+Shift+Z` (or ↶ ↷) to undo / redo.
+   - **💾 Save** (`Ctrl+S`) downloads the project as a `.wma.json` file; **📂 Open** loads it back. The browser also keeps the current project between reloads.
 4. **Layers**: every element gets an automatic name (e.g. `Link: Get started`) and a mini preview. Hover a row to highlight that element on the canvas. Double-click to rename, drag to reorder, toggle visibility.
 5. **3D**: select a layer and set its **Depth** (towards / away from the viewer), **Rotate X / Y**, and **Tilt on hover** in the panel under the layer list.
    - **🧊 3D view** (above the canvas) tilts the board and lifts every layer to its own height with its name, so you can see what sits where. Drag empty space to orbit, scroll to zoom, *Spread* sets the gap between layers, click a layer to select it.
@@ -43,10 +44,10 @@ Playwright is optional. With it, pages are fully rendered (JavaScript-heavy site
 ## Known limits (v0.1)
 
 - The responsive export is automatic: it works best when elements in the same row are placed side by side and roughly top-aligned. Elements that overlap without one containing the others are scaled together instead of reflowing.
-- `::before` / `::after` decorations of the original site are not carried over.
-- Templates downloaded before font support was added have no font list: download them again to copy their fonts.
+- Templates downloaded before font support was added are marked *no fonts*: press ↻ on them to download again with fonts.
+- A project file keeps the copied HTML, but its fonts are still served by this app from the saved templates: keep the templates it used, or the fonts fall back to defaults.
 - Embedded fonts make the exported file bigger (typically 30–150 KB per font file).
 - Fonts are licensed. Many commercial fonts (e.g. a brand's custom typeface) may not be reused on your own site; check the license or swap in a free font before publishing.
 - Interactive behaviour (menus, sliders) is not copied, only the look.
-- The server downloads any URL you give it. It listens on 127.0.0.1 only; do not expose it to the internet.
+- The server downloads the URLs you give it. It refuses localhost and private-network addresses and listens on 127.0.0.1 only; still, do not expose it to the internet.
 - Respect the copyright of the sites you copy from: fine for inspiration and practice, not for copying someone's design or images into a commercial product.

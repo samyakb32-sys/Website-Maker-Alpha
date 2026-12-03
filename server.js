@@ -2,6 +2,8 @@
 // Downloads websites into the "Templates" section and serves them back
 // (scripts stripped, picker injected) so their elements can be copied.
 const http = require('http');
+const dns = require('dns').promises;
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 
@@ -91,6 +93,7 @@ function absUrl(u, base) { try { return new URL(u, base).href; } catch { return 
 
 async function fetchText(url, referer) {
   try {
+    await assertPublic(new URL(url));
     const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'text/css,*/*', Referer: referer }, signal: AbortSignal.timeout(10000) });
     return r.ok ? await r.text() : '';
   } catch { return ''; }
@@ -163,6 +166,7 @@ async function serveFont(res, id, n, pageUrl) {
     const faces = JSON.parse(fs.readFileSync(path.join(DATA, id, 'fonts.json'), 'utf8'));
     const face = faces[n];
     if (!face || face.url.startsWith('data:')) return send(res, 404, 'no font', 'text/plain');
+    try { await assertPublic(new URL(face.url)); } catch (e) { return send(res, 403, e.message, 'text/plain'); }
     const r = await fetch(face.url, { headers: { 'User-Agent': UA, Referer: pageUrl, Origin: new URL(pageUrl).origin }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) return send(res, 502, `font fetch ${r.status}`, 'text/plain');
     const buf = Buffer.from(await r.arrayBuffer());
@@ -180,15 +184,40 @@ function slug(s) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'site';
 }
 
-async function addTemplate(rawUrl) {
+// Public websites only: refuse localhost, LAN and other private addresses, so a
+// pasted URL can't make this server read things on your own machine or network.
+function isPrivateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  if (v.startsWith('::ffff:')) return isPrivateIp(v.slice(7));
+  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80');
+}
+async function assertPublic(url) {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (/^localhost$/i.test(host) || /\.local$/i.test(host)) throw new Error('Local addresses are not allowed');
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => { throw new Error(`Cannot find ${host}`); });
+  if (addrs.some((a) => isPrivateIp(a.address))) throw new Error('Private network addresses are not allowed');
+}
+
+async function addTemplate(rawUrl, existingId) {
   let url;
   try { url = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`); } catch { throw new Error('Invalid URL'); }
   if (!/^https?:$/.test(url.protocol)) throw new Error('Only http/https URLs');
+  await assertPublic(url);
   const { html, finalUrl, title, thumb } = await capture(url.href);
   let finalHost = url.hostname;
   try { finalHost = new URL(finalUrl).hostname; } catch {}
-  const id = `${slug(finalHost)}-${Date.now().toString(36)}`;
+  const id = existingId || `${slug(finalHost)}-${Date.now().toString(36)}`;
   const dir = path.join(DATA, id);
+  if (existingId) {
+    // Refresh: drop cached fonts and old thumb; the font list is rebuilt below.
+    fs.rmSync(path.join(dir, 'fonts'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, 'thumb.png'), { force: true });
+  }
   fs.mkdirSync(dir, { recursive: true });
   let out = clean(html, finalUrl);
   if (!/<base\b/i.test(out)) out = `<base href="${finalUrl}">` + out; // page without <head>
@@ -220,7 +249,13 @@ const server = http.createServer(async (req, res) => {
       if (!url) return send(res, 400, { error: 'url required' });
       return send(res, 200, await addTemplate(String(url)));
     }
-    let m = pathname.match(/^\/api\/templates\/([^/]+)$/);
+    let m = pathname.match(/^\/api\/templates\/([^/]+)\/refresh$/);
+    if (m && req.method === 'POST') {
+      if (!safeId(m[1]) || !fs.existsSync(path.join(DATA, m[1], 'meta.json'))) return send(res, 404, { error: 'no such template' });
+      const old = JSON.parse(fs.readFileSync(path.join(DATA, m[1], 'meta.json'), 'utf8'));
+      return send(res, 200, await addTemplate(old.url, m[1]));
+    }
+    m = pathname.match(/^\/api\/templates\/([^/]+)$/);
     if (m && req.method === 'DELETE') {
       if (!safeId(m[1])) return send(res, 400, { error: 'bad id' });
       fs.rmSync(path.join(DATA, m[1]), { recursive: true, force: true });

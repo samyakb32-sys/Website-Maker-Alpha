@@ -84,6 +84,7 @@ ${body}
   const fluid = (v, min) => (v <= min ? `${v}px` : `clamp(${min}px, ${r2((v / BOARD) * 100)}vw, ${v}px)`);
   const REPLACED = /^(img|video|svg|canvas|picture|iframe)$/i;
   const isDecorative = (el) => !el.textContent.trim() && !el.querySelector('img,svg,video,canvas,picture,input,button');
+  const content = (tpl) => [...tpl.content.children].filter((el) => el.tagName !== 'STYLE'); // skip copied ::before/::after rules
 
   function fluidify(el, isRoot) {
     const s = el.style;
@@ -136,7 +137,7 @@ ${body}
   function fluidHtml(html) {
     const tpl = document.createElement('template');
     tpl.innerHTML = html;
-    [...tpl.content.children].forEach((root) => {
+    content(tpl).forEach((root) => {
       fluidify(root, true);
       root.querySelectorAll('*').forEach((el) => { if (!el.closest('svg') || el.tagName.toLowerCase() === 'svg') fluidify(el, false); });
     });
@@ -183,7 +184,7 @@ ${body}
   function single(l, style, ind, col, parentDepth) {
     const f = fx(l, parentDepth);
     const tpl = document.createElement('template'); tpl.innerHTML = l.html;
-    const fixedShape = [...tpl.content.children].every((el) => isDecorative(el) || REPLACED.test(el.tagName));
+    const fixedShape = content(tpl).every((el) => isDecorative(el) || REPLACED.test(el.tagName));
     return `${pad(ind)}<!-- ${comment(l.name)} -->\n${pad(ind)}<div class="wma-item${col ? ' wma-col' : ''}${f.cls}"${f.attr} style="${style};z-index:${l.z}${fixedShape ? `;aspect-ratio:${l.w}/${l.h}` : ''}${f.style}">${fluidHtml(l.html)}</div>`;
   }
 

@@ -60,16 +60,24 @@
     const families = new Set(FACES.map((f) => f.family.toLowerCase()));
     const uses = new Map(); // "family|weight|style" -> Set(codepoints)
     const els = [root, ...root.querySelectorAll('*')];
-    for (const el of els) {
-      const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')
-        + (el.matches('input,textarea,button') ? (el.value || el.placeholder || '') : '');
-      if (!text.trim()) continue;
-      const cs = getComputedStyle(el);
+    const use = (cs, text) => {
+      if (!text.trim()) return;
       const fam = cs.fontFamily.split(',').map(norm).find((f) => families.has(f));
-      if (!fam) continue;
+      if (!fam) return;
       const key = `${fam}|${parseInt(cs.fontWeight, 10) || 400}|${cs.fontStyle === 'normal' ? 'normal' : 'italic'}`;
       if (!uses.has(key)) uses.set(key, new Set());
       for (const ch of text) uses.get(key).add(ch.codePointAt(0));
+    };
+    for (const el of els) {
+      const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')
+        + (el.matches('input,textarea,button') ? (el.value || el.placeholder || '') : '');
+      use(getComputedStyle(el), text);
+      // Icon fonts usually draw through ::before / ::after content.
+      for (const which of ['::before', '::after']) {
+        const pcs = getComputedStyle(el, which);
+        const m = /^"(.*)"$/.exec(pcs.content || '');
+        if (m) use(pcs, m[1]);
+      }
     }
     const picked = new Set();
     for (const [key, chars] of uses) {
@@ -118,8 +126,31 @@
   // Build the defaults frame now: creating it inside dragstart wipes the drag data.
   try { defaults('div'); } catch {}
 
+  // ::before / ::after can't be inline styles, so each one becomes a rule in a
+  // small <style> next to the copy, keyed by a per-copy unique data attribute.
+  let pseudo = null; // { prefix, n, rules[] } while a snapshot is running
+  function copyPseudo(src, dst) {
+    for (const which of ['::before', '::after']) {
+      const pcs = getComputedStyle(src, which);
+      const content = pcs.getPropertyValue('content');
+      if (!content || content === 'none' || content === 'normal') continue;
+      const def = defaults('span');
+      let s = `content:${content};`;
+      for (let i = 0; i < pcs.length; i++) {
+        const p = pcs[i];
+        if (p === 'content' || SKIP.test(p)) continue;
+        const v = pcs.getPropertyValue(p);
+        if (v !== def[p] || ALWAYS.test(p)) s += `${p}:${v};`;
+      }
+      let key = dst.getAttribute('data-wma-p');
+      if (!key) { key = `${pseudo.prefix}-${pseudo.n++}`; dst.setAttribute('data-wma-p', key); }
+      pseudo.rules.push(`[data-wma-p="${key}"]${which}{${s}}`);
+    }
+  }
+
   function inlineStyles(src, dst) {
     if (src.nodeType !== 1) return;
+    if (pseudo && src.tagName !== 'svg' && !(src instanceof SVGElement)) copyPseudo(src, dst);
     const cs = getComputedStyle(src);
     const def = defaults(src.tagName.toLowerCase());
     let s = '';
@@ -145,7 +176,8 @@
   function snapshot(el) {
     const clone = el.cloneNode(true);
     clone.removeAttribute('draggable');
-    inlineStyles(el, clone);
+    pseudo = { prefix: 'p' + Math.random().toString(36).slice(2, 8), n: 0, rules: [] };
+    try { inlineStyles(el, clone); } finally { var pseudoCss = pseudo.rules.join(''); pseudo = null; }
     // real image sources (cloneNode copies attributes, currentSrc is the resolved one)
     const srcImgs = el.tagName === 'IMG' ? [el] : [...el.querySelectorAll('img')];
     const dstImgs = clone.tagName === 'IMG' ? [clone] : [...clone.querySelectorAll('img')];
@@ -160,7 +192,7 @@
     clone.style.boxSizing = 'border-box';
     return {
       name: nameOf(el),
-      html: clone.outerHTML,
+      html: clone.outerHTML + (pseudoCss ? `<style>${pseudoCss.replace(/<\//g, '<\\/')}</style>` : ''),
       w: Math.max(20, Math.round(r.width)),
       h: Math.max(10, Math.round(r.height)),
       source: (() => { try { return new URL(document.baseURI).hostname; } catch { return ''; } })(),

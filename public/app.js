@@ -9,10 +9,36 @@ const state = { clipboard: [], layers: [], zoom: 1 };
 try { Object.assign(state, JSON.parse(localStorage.getItem(STORE)) || {}); } catch {}
 let selected = null;
 let saveWarned = false;
-function save() {
+function persist() {
   try { localStorage.setItem(STORE, JSON.stringify(state)); }
-  catch { if (!saveWarned) { toast('Browser storage full: project will not survive a reload. Export it!'); saveWarned = true; } }
+  catch { if (!saveWarned) { toast('Browser storage full: use 💾 Save to keep this project as a file.'); saveWarned = true; } }
 }
+// Every save() is an undo step (when clipboard or layers actually changed).
+const undoStack = { past: [], future: [], cur: null };
+const snap = () => JSON.stringify({ clipboard: state.clipboard, layers: state.layers });
+function record() {
+  const s = snap();
+  if (s === undoStack.cur) return;
+  if (undoStack.cur !== null) undoStack.past.push(undoStack.cur);
+  if (undoStack.past.length > 100) undoStack.past.shift();
+  undoStack.cur = s;
+  undoStack.future = [];
+  updateUndoButtons();
+}
+function save() { record(); persist(); }
+function updateUndoButtons() {
+  const u = document.getElementById('btnUndo'), r = document.getElementById('btnRedo');
+  if (u) u.disabled = !undoStack.past.length;
+  if (r) r.disabled = !undoStack.future.length;
+}
+function restore(s) {
+  Object.assign(state, JSON.parse(s));
+  undoStack.cur = s;
+  selected = null;
+  persist(); renderClips(); renderCanvas(); renderLayers(); renderInspector(); updateUndoButtons();
+}
+function undo() { if (!undoStack.past.length) return; stopEditing(); undoStack.future.push(undoStack.cur); restore(undoStack.past.pop()); }
+function redo() { if (!undoStack.future.length) return; stopEditing(); undoStack.past.push(undoStack.cur); restore(undoStack.future.pop()); }
 
 function toast(msg) {
   const t = $('#toast');
@@ -76,9 +102,27 @@ async function loadTemplates() {
     const el = document.createElement('div');
     el.className = 'tpl';
     el.innerHTML = `
-      <div class="thumb" ${t.hasThumb ? `style="background-image:url('/templates/${t.id}/thumb.png')"` : ''}>${t.hasThumb ? '' : esc(t.host[0].toUpperCase())}</div>
-      <div class="meta"><div>${esc(t.title)}</div><small>${esc(t.host)}</small></div>
+      <div class="thumb" ${t.hasThumb ? `style="background-image:url('/templates/${t.id}/thumb.png?v=${encodeURIComponent(t.createdAt)}')"` : ''}>${t.hasThumb ? '' : esc(t.host[0].toUpperCase())}</div>
+      <div class="meta"><div>${esc(t.title)}</div><small>${esc(t.host)}${t.fonts === undefined ? ' · <b class="old">no fonts: ↻ refresh</b>' : ''}</small></div>
+      <button class="ref" title="Download again (latest version + fonts)">↻</button>
       <button class="del" title="Delete template">✕</button>`;
+    el.querySelector('.ref').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const btn = e.currentTarget;
+      btn.disabled = true; btn.textContent = '…';
+      const status = $('#addStatus');
+      status.className = 'status'; status.textContent = `Downloading ${t.host} again…`;
+      try {
+        const r = await fetch(`/api/templates/${t.id}/refresh`, { method: 'POST' });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Failed');
+        status.textContent = `Refreshed “${data.title}” (${data.fonts} fonts)`;
+        if ($('#viewerFrame').src.includes(`/templates/${t.id}/`)) openTemplate(data);
+      } catch (err) {
+        status.className = 'status err'; status.textContent = `Could not refresh: ${err.message}`;
+      }
+      loadTemplates();
+    });
     el.addEventListener('click', () => openTemplate(t));
     el.querySelector('.del').addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -330,6 +374,11 @@ function stopEditing() {
 
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea,[contenteditable=true]')) { if (e.key === 'Escape') stopEditing(); return; }
+  if (document.querySelector('dialog[open]')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); return; }
   const l = selected && layerById(selected);
   if (!l) return;
   if (e.key === 'Delete' || e.key === 'Backspace') { removeLayer(l.id); e.preventDefault(); }
@@ -580,7 +629,52 @@ $('#saveSettings').addEventListener('click', () => {
   } catch { toast('Could not save settings (browser storage blocked)'); }
 });
 
+// ---------- project file ----------
+// Templates and font files stay on this computer's server; the project file keeps
+// the canvas, clipboard and layer settings (copied HTML is self-contained).
+function saveProject() {
+  const data = { app: 'website-maker-alpha', version: 1, savedAt: new Date().toISOString(), layers: state.layers, clipboard: state.clipboard };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  a.download = `project-${new Date().toISOString().slice(0, 10)}.wma.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Project saved as a file');
+}
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+function cleanItem(x) {
+  return {
+    id: typeof x.id === 'string' ? x.id : uid(),
+    name: String(x.name || 'Block').slice(0, 120),
+    html: sanitize(String(x.html || '')),
+    w: Math.max(10, num(x.w) || 300), h: Math.max(10, num(x.h) || 150),
+    source: String(x.source || ''),
+    fonts: cleanFonts(x.fonts),
+  };
+}
+async function openProject(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'website-maker-alpha' || !Array.isArray(data.layers)) throw new Error('not a Website Maker Alpha project');
+    if (state.layers.length && !confirm('Replace the current canvas with this project? (Ctrl+Z undoes it)')) return;
+    state.layers = data.layers.map((l) => ({ ...cleanItem(l), x: num(l.x), y: num(l.y), hidden: !!l.hidden, z: num(l.z), rx: num(l.rx), ry: num(l.ry), tilt: !!l.tilt }));
+    state.clipboard = (Array.isArray(data.clipboard) ? data.clipboard : []).map(cleanItem);
+    selected = null;
+    save(); renderClips(); renderCanvas(); renderLayers(); renderInspector();
+    toast(`Opened project (${state.layers.length} layers)`);
+  } catch (err) {
+    toast('Could not open: ' + err.message);
+  }
+}
+$('#btnSave').addEventListener('click', saveProject);
+$('#btnOpen').addEventListener('click', () => $('#projectFile').click());
+$('#projectFile').addEventListener('change', (e) => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; });
+$('#btnUndo').addEventListener('click', undo);
+$('#btnRedo').addEventListener('click', redo);
+
 // ---------- boot ----------
+undoStack.cur = snap();
+updateUndoButtons();
 loadTemplates();
 renderInspector();
 renderClips();
