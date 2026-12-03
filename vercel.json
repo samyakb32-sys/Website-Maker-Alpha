@@ -1,11 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
   "buildCommand": "",
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/handler?__p=/api/:path*" },
-    { "source": "/templates/:path*", "destination": "/api/handler?__p=/templates/:path*" },
-    { "source": "/fonts/:path*", "destination": "/api/handler?__p=/fonts/:path*" }
+    {
+      "source": "/api/:path*",
+      "destination": "/api/handler?__p=/api/:path*"
+    },
+    {
+      "source": "/templates/:path*",
+      "destination": "/api/handler?__p=/templates/:path*"
+    },
+    {
+      "source": "/fonts/:path*",
+      "destination": "/api/handler?__p=/fonts/:path*"
+    }
   ],
   "functions": {
     "api/handler.js": {
